@@ -1,0 +1,82 @@
+# Local: `npm run infra` starts only Postgres and Redis.
+# Server: `docker compose --profile app up -d --build` starts everything. See README.md.
+name: krikbuzz
+# Every service: logs that cannot fill the disk, and a memory limit so one part cannot starve the rest.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    logging: *logs
+    mem_limit: 768m
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-krikbuzz}
+      POSTGRES_DB: krikbuzz
+    ports: ["127.0.0.1:${POSTGRES_PORT:-55432}:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U krikbuzz"], interval: 3s, timeout: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    restart: always
+    logging: *logs
+    mem_limit: 256m
+    # Everything here has a time limit or can be rebuilt, so when full it drops what expires soonest.
+    command: redis-server --appendonly yes --maxmemory 180mb --maxmemory-policy volatile-ttl
+    ports: ["127.0.0.1:${REDIS_PORT:-56379}:6379"]
+    volumes: ["redisdata:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, timeout: 3s, retries: 20 }
+  api1: &api
+    image: krikbuzz-live
+    pull_policy: never
+    profiles: [app]
+    restart: always
+    logging: *logs
+    mem_limit: 640m
+    env_file: .env
+    environment: &apienv
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD:-krikbuzz}@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: api1
+      TRUST_PROXY: "true"
+    ulimits: { nofile: 65535 }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 5s, timeout: 3s, retries: 12, start_period: 10s }
+  api2:
+    <<: *api
+    build: { context: ., args: { SITE_URL: "${SITE_URL:-}" } } # built once; api1 runs the same image
+    environment: { <<: *apienv, INSTANCE_ID: api2 }
+  caddy:
+    image: caddy:2-alpine
+    profiles: [app]
+    restart: always
+    logging: *logs
+    mem_limit: 256m
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-:80}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data"]
+    depends_on: [api1, api2]
+  # A copy of the database every six hours, in 28 slots that are reused in turn: one week. README.md says how to put one back.
+  backup:
+    image: postgres:16-alpine
+    profiles: [app]
+    restart: always
+    logging: *logs
+    mem_limit: 256m
+    environment: { PGHOST: postgres, PGUSER: krikbuzz, PGDATABASE: krikbuzz, PGPASSWORD: "${POSTGRES_PASSWORD:-krikbuzz}" }
+    volumes: ["backups:/backups"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          slot=/backups/slot-$$(( $$(date +%s) / 21600 % 28 )).dump
+          if pg_dump -Fc -f /backups/part && mv /backups/part $$slot; then echo "saved $$slot"; sleep 21600; else echo "backup failed, trying again in a minute"; sleep 60; fi
+        done
+    depends_on: { postgres: { condition: service_healthy } }
+volumes: { pgdata: {}, redisdata: {}, caddydata: {}, backups: {} }

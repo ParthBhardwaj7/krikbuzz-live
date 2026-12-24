@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+
+/* A hand-painted ground scoreboard, seen under floodlights. Light mode is the same ground by day. */
+:root {
+  --night: #081a17; --board: #0f2a26; --board-2: #163a34; --line: #27504a; --text: #f1ead9; --muted: #a3bab0;
+  --lamp: #ffcf5c; --on-lamp: #251a02; --cherry: #f0705f; --cherry-deep: #c43a2b; --good: #7fd6a4;
+  --tin: #f3ead6; --on-tin: #10231f; --team-a: #cf8620; --team-b: #3f9fd8;
+  color-scheme: dark;
+}
+[data-theme='day'] {
+  --night: #efe8d6; --board: #fbf6ea; --board-2: #f1e9d5; --line: #d3c8ae; --text: #15302a; --muted: #3f5049;
+  --lamp: #8a5600; --on-lamp: #fffaf0; --cherry: #b52f21; --cherry-deep: #b52f21; --good: #17693d;
+  --team-a: #b06a00; --team-b: #1f6fb0;
+  color-scheme: light;
+}
+/* A real scoreboard is dark at noon too, so it keeps its night colours in both themes. */
+.scoreboard {
+  --board: #0f2a26; --board-2: #163a34; --line: #27504a; --text: #f1ead9; --muted: #a3bab0; --lamp: #ffcf5c; --on-lamp: #251a02; --cherry: #f0705f; --good: #7fd6a4;
+  background: var(--board); color: var(--text);
+}
+/* Tall enough for the scoreboard to stay on screen. A phone on its side is not. */
+@custom-variant tall (@media (min-height: 520px));
+@custom-variant side (@media (max-height: 519.98px) and (min-width: 640px));
+@theme inline {
+  --color-night: var(--night); --color-board: var(--board); --color-board-2: var(--board-2); --color-line: var(--line); --color-text: var(--text); --color-muted: var(--muted);
+  --color-lamp: var(--lamp); --color-on-lamp: var(--on-lamp); --color-cherry: var(--cherry); --color-cherry-deep: var(--cherry-deep); --color-good: var(--good); --color-tin: var(--tin); --color-on-tin: var(--on-tin);
+  --color-team-a: var(--team-a); --color-team-b: var(--team-b);
+  --font-sans: var(--face-sans), 'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif;
+  --font-sign: var(--face-sign), 'Arial Narrow', Impact, sans-serif;
+  /* All in px: sizes in mixed units are not sorted, and the smaller one can win. */
+  --breakpoint-sm: 640px; --breakpoint-md: 768px; --breakpoint-lg: 1080px; --breakpoint-xl: 1280px;
+}
+@layer base {
+  html { background: var(--night); scrollbar-color: var(--line) transparent; -webkit-text-size-adjust: 100%; }
+  body { background: var(--night); color: var(--text); font-family: var(--font-sans); min-height: 100dvh; }
+  button, [role='tab'], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3 { text-wrap: balance; }
+  ::selection { background: var(--lamp); color: var(--on-lamp); }
+}
+@utility sign { font-family: var(--font-sign); font-weight: 800; line-height: 0.95; }
+@utility nums { font-variant-numeric: tabular-nums; }
+
+/* Number plates. Each one drops into place when its digit changes. */
+.tin {
+  display: inline-grid; place-items: center; background: var(--tin); color: var(--on-tin); font-family: var(--font-sign); font-weight: 800; line-height: 1;
+  width: 0.72em; height: 1.08em; border-radius: 0.05em; position: relative; animation: tin 0.38s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.tin::before, .tin::after { content: ''; position: absolute; top: 0.05em; width: 0.05em; height: 0.05em; min-width: 2px; min-height: 2px; border-radius: 50%; background: #9b8f74; }
+.tin::before { left: 0.06em; } .tin::after { right: 0.06em; }
+@keyframes tin { from { transform: translateY(-38%) rotate(-3deg); opacity: 0; } }
+
+.chip { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 0.35rem; border-radius: 999px; font-family: var(--font-sign); font-weight: 800; font-size: 1.05rem; border: 2px solid var(--line); color: var(--text); font-variant-numeric: tabular-nums; }
+.chip[data-kind='four'], .chip[data-kind='six'] { background: var(--lamp); border-color: var(--lamp); color: var(--on-lamp); }
+.chip[data-kind='wicket'] { background: var(--cherry-deep); border-color: var(--cherry-deep); color: #fff; }
+.chip[data-kind='extra'] { border-style: dashed; border-color: var(--muted); }
+.chip[data-kind='dot'] { color: var(--muted); }
+.chip[data-kind='blank'] { border-color: var(--line); opacity: 0.45; }
+.chip.fresh { animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes pop { from { transform: scale(0.3); } }
+
+.feed-row { animation: arrive 0.4s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-10px); } }
+
+.shot { stroke-dasharray: 1; animation: fly 0.8s cubic-bezier(0.15, 0.6, 0.35, 1) both; }
+@keyframes fly { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.land { animation: land 0.25s 0.7s ease-out both; }
+@keyframes land { from { opacity: 0; } }
+.shout { animation: shout 1.9s cubic-bezier(0.2, 1.2, 0.3, 1) both; }
+@keyframes shout { 0% { opacity: 0; transform: translateY(18px); } 16%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.beacon { animation: beacon 1.6s ease-in-out infinite; }
+@keyframes beacon { 50% { opacity: 0.35; } }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0 1.1rem; border-radius: 6px; font-weight: 700; transition: background-color 0.15s, transform 0.1s; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; }
+.btn-lamp { background: var(--lamp); color: var(--on-lamp); }
+.btn-line { border: 2px solid var(--line); } .btn-line:hover:not(:disabled) { background: var(--board-2); }
+.field { width: 100%; min-height: 46px; border-radius: 6px; border: 2px solid var(--line); background: var(--night); color: var(--text); padding: 0.55rem 0.8rem; font-size: 16px; }
+.field::placeholder { color: var(--muted); opacity: 1; }
+.skeleton { background: var(--board-2); border-radius: 6px; animation: beacon 1.6s ease-in-out infinite; }
+
+dialog.sheet { margin: auto auto 0; width: 100%; max-width: 460px; border-radius: 14px 14px 0 0; background: var(--board); color: var(--text); padding: 1.5rem; padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); border: 2px solid var(--line); border-bottom: 0; }
+dialog.sheet::backdrop { background: rgb(4 14 12 / 0.72); }
+dialog.sheet[open] { animation: rise 0.28s ease-out; }
+@keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+@media (min-width: 640px) { dialog.sheet { margin: auto; border-radius: 12px; border-bottom: 2px solid var(--line); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .shout { animation: none !important; }
+}
